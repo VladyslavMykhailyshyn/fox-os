@@ -1,0 +1,6 @@
+#!/bin/sh
+d="$(dirname "$0")/.."
+py="$d/.venv/Scripts/python.exe"
+[ -x "$py" ] || py="$d/.venv/bin/python"
+[ -x "$py" ] || py=python
+exec "$py" "$d/fox.py" "$@"

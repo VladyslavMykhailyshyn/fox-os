@@ -1,0 +1,5 @@
+{
+  "name": "fox",
+  "version": "0.1.0",
+  "description": "Fox: project-agnostic agent roles and skills for running many projects in the background"
+}

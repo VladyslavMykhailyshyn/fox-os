@@ -1,0 +1,20 @@
+# Fox defaults. Override any key in config.local.yaml (gitignored).
+max_parallel: 8            # agent sessions at once, all projects together
+permission_mode: auto      # permission mode for worker sessions
+runner: bg                 # bg = claude --bg; cmd = run_cmd with runner_cmd (any agent CLI, see README); dry = only log the command (tests, demos)
+review_rounds: 3           # soft limit: past it, rework continues by itself (a note is written)
+review_rounds_hard: 6      # hard limit: the task stops and asks the owner a concrete question
+stuck_recoveries: 2        # automatic stop and relaunch of a stuck lane, per lane
+check_autoclose_days: 7    # live results close by themselves after this
+board_port: 4777
+tick_seconds: 60           # scheduler loop in `fox web`
+lost_after_minutes: 10     # a running lane without a live session is relaunched after this
+notify: true               # Windows toast when something waits for the owner
+# claude_path: C:/path/to/claude.exe   # only if auto-detection fails
+# models:                  # per-lane model override; default comes from the agent file
+#   developer: sonnet
+#   thinker: fable
+# project_autonomy:        # questions with a default answer (docs/DESIGN.md "Ask with a default"). Absent = 1: every question waits for the owner
+#   myapp: 2             # 2 = after ask_default_minutes (20) Fox answers a `choice` with its default; 3 = a `choice` continues at once
+ask_default_minutes: 20    # a question with a default waits this long (autonomy 2 and 3)
+ask_defaults_per_task: 3   # automatic decisions per task; the next question waits for the owner

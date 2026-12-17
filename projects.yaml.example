@@ -1,0 +1,9 @@
+# Copy to projects.yaml (gitignored). One entry per project. `fox init <path> --key <key>` adds an entry for you.
+# key:
+#   path: /absolute/path/to/project   # forward slashes, also on Windows
+#   prefix: PRJ                       # 2-8 capital letters or digits; task ids look like PRJ-1
+#   about: One line about the project
+demo:
+  path: /home/me/code/demo
+  prefix: DEMO
+  about: My first Fox project

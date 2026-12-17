@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<title>Fox: процес і табло</title>
+<meta name="claude:search" content="Схема агентної системи Fox у стилі карти метро: усі одинадцять агентів, шлях задачі від повідомлення через план для великих задач, автора, паралельну перевірку reviewer і QA, реліз до живого результату, з петлями доробки, питань і правок. Нижче картки ролей, типові маршрути та макет локального табло контролю, схожого на канбан-дошку.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: technical explainer for one owner, calm and exact
+   IDEA a transit line map: one trunk, a fan of author lines, a parallel check, one release line
+   PICTURE the full network on a deep green band, every agent a station, a token rides one route
+   COLOUR deep green #00463c, white, lime-white #e6f5c8, coral #ff6f59 = waits for you
+   TYPE Inter Tight 700 + Inter
+   LAYOUT title over the full-width map (scrolls sideways on phones); roles, routes, then the board window */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1412);--ink:light-dark(#0f1f1b,#e6eee9);--muted:light-dark(#50625c,#9db0a8);--rule:light-dark(#dde6e2,#22312c);--panel:light-dark(#f3f7f5,#131e1b);--green:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--coralbg:light-dark(#fff0ed,#2a1714);--greenbg:light-dark(#e9f3ef,#10241f);--gtext:light-dark(#00463c,#bfe6d6)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);text-wrap:balance}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:10px}
+h3{font-size:17px}
+p{margin:0 0 12px;max-width:70ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--green);color:#fff}
+.hero .lead{color:var(--lime);font-size:17px;margin-top:12px}
+.map{overflow-x:auto;margin-top:18px;-webkit-overflow-scrolling:touch}
+.map svg{display:block;width:100%;min-width:1080px;height:auto}
+.map svg text{font-family:Inter,sans-serif;paint-order:stroke;stroke:var(--green);stroke-width:4px}
+.hint{display:none;color:var(--lime);font-size:13px;margin-top:6px}
+@media (max-width:1100px){.hint{display:block}}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:12px;color:var(--lime);font-size:14px}
+.legend b{color:#fff;font-weight:600}
+.roles{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:16px}
+.rc{border:1px solid var(--rule);border-radius:12px;padding:14px 16px;background:var(--panel)}
+.rc .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.rc .nm{font:700 17px "Inter Tight",sans-serif}
+.rc .md{font-size:12px;color:var(--muted);white-space:nowrap}
+.rc p{font-size:14px;margin:0 0 6px}
+.rc .w{font-size:13px;color:var(--muted);margin:0}
+.grp{font-size:13px;font-weight:600;color:var(--muted);margin:22px 0 0}
+.routes{display:grid;gap:10px;margin-top:14px}
+.route{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:12px 14px;border:1px solid var(--rule);border-radius:12px}
+.route .ttl{font-weight:600;width:100%;margin-bottom:2px}
+.chip{font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--greenbg);color:var(--gtext);white-space:nowrap}
+.chip.you{background:var(--coralbg);color:var(--coral)}
+.arr{color:var(--muted);font-size:13px}
+.states{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:16px}
+.st{border:1px solid var(--rule);border-radius:10px;padding:14px 16px;background:var(--panel)}
+.st code{font-size:15px;font-weight:600}
+.st p{font-size:14px;color:var(--muted);margin:6px 0 0}
+.st.hot{border-color:var(--coral);background:var(--coralbg)}
+.st.hot code{color:var(--coral)}
+.win{border:1px solid var(--rule);border-radius:14px;overflow:hidden;background:var(--bg)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:12px 18px;background:var(--green);color:#fff}
+.bar .name{font:700 18px "Inter Tight",sans-serif}
+.bar .url{color:var(--lime);font-size:13px}
+.bar .sp{flex:1}
+.stat{font-size:14px;color:var(--lime);white-space:nowrap}
+.stat b{color:#fff;font-size:16px}
+.stat.hot b{color:var(--coral)}
+.btn{font:600 14px Inter,sans-serif;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,textarea:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.btn.go{background:var(--green);border-color:var(--green);color:#fff}
+.bar .btn{background:transparent;color:#fff;border-color:#ffffff66}
+.cols{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+.col{padding:16px 18px}
+.col+.col{border-left:1px solid var(--rule)}
+.colh{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+.colh .n{font:700 15px Inter;color:var(--muted)}
+.card{border:1px solid var(--rule);border-left:4px solid var(--coral);border-radius:10px;padding:12px 14px;margin-bottom:10px;background:var(--coralbg)}
+.meta{display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;color:var(--muted);margin-bottom:4px}
+.id{font-weight:600;color:var(--ink)}
+.role{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--greenbg);color:var(--gtext);white-space:nowrap}
+.card .t{font-weight:600;margin:2px 0}
+.card .d{font-size:14px;color:var(--muted);margin:0 0 10px}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.reply{display:none;margin-top:10px}
+.reply.on{display:block}
+textarea{width:100%;font:16px Inter,sans-serif;padding:8px 10px;border-radius:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);min-height:64px;margin-bottom:8px}
+.run{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--rule);align-items:start}
+.run:last-child{border-bottom:0}
+.run .t{font-weight:600;font-size:15px}
+.run .log{grid-column:2/4;font-size:13px;color:var(--muted)}
+.run .tm{font-size:13px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.dot{width:10px;height:10px;border-radius:50%;background:#1fa37a;margin-top:6px;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.dot{animation:none}}
+.queue{border-top:1px solid var(--rule);padding:14px 18px}
+.q{display:flex;flex-wrap:wrap;gap:4px 12px;padding:8px 0;font-size:14px;border-bottom:1px dashed var(--rule)}
+.q:last-child{border-bottom:0}
+.q .why{color:var(--muted);margin-left:auto}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+.empty{font-size:14px;color:var(--muted);padding:10px 0}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+@media (max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}.col+.col{border-left:0;border-top:1px solid var(--rule)}.states{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<section class="band hero">
+  <div class="wrap">
+    <h1>Fox: усі 11 агентів на одній карті</h1>
+    <p class="lead">Ти даєш вхід і дивишся живий результат на кораловій станції <b style="color:var(--coral)">check</b>. Manager обирає для кожної задачі автора, а план великої задачі спершу показує тобі. QA спершу пише тест-кейси, потім приховані від автора E2E. Кожну зміну перевіряють reviewer і QA паралельно, а release викладає її на прод. Тексти й дослідження йдуть тобі напряму.</p>
+    <div class="map"><svg id="map" viewBox="0 0 1260 625" role="img" aria-label="Карта маршрутів Fox. Магістраль: Ти, Fox, Manager, план (для великих задач чекає твого «ок»), черга todo. Далі вибір автора: designer, developer, qa, seo, devops для коду; researcher і writer без коду. Код іде на паралельну перевірку reviewer і QA, потім release і check. Тексти йдуть одразу в check. Петлі: доробка до автора, питання з будь-якого кроку, правка через manager як нова задача."></svg></div>
+    <div class="hint">Гортай карту вбік.</div>
+    <div class="legend">
+      <span><b>Біла лінія</b> зміни з кодом: автор, перевірка, реліз</span>
+      <span><b>Світла лінія</b> без коду: результат одразу тобі</span>
+      <span><b>Пунктир</b> повернення: доробка, правка</span>
+      <span><b style="color:#ffb3a6">Коралові точки</b> qa: тест-кейси до старту, приховані E2E паралельно з автором</span>
+      <span><b>Питання</b> з будь-якого кроку теж приходять у check</span>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Хто є хто</h2>
+    <p>Fox запускає кожного агента окремою фоновою сесією в папці проєкту, тому агент бачить CLAUDE.md і пам'ять цього проєкту. Автора на задачу обирає manager. Перевірку й реліз Fox додає сам.</p>
+    <div id="roles"></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>Типові маршрути</h2>
+    <div class="routes" id="routes"></div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>Чотири статуси</h2>
+    <div class="states">
+      <div class="st"><code>todo</code><p>У черзі: чекає <code>after</code>, вільного слота або release-lock.</p></div>
+      <div class="st"><code>doing</code><p>Працює автор, reviewer, QA або release. Видно, хто саме.</p></div>
+      <div class="st hot"><code>check</code><p>Вже на проді, подивись. Або план великої задачі, або питання від агента.</p></div>
+      <div class="st"><code>done</code><p>Ти сказав «ок» або минуло 7 днів. Мерджити нічого не треба.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+    <h2>Табло контролю: Fox Board</h2>
+    <p>Входить у MVP. Це локальна сторінка, яку віддає <code>fox web</code> з того самого <code>fox.py</code>, без бази й залежностей, лише на 127.0.0.1. Вона оновлюється кожні 5 секунд. Коли задача переходить у check, приходить сповіщення Windows, а на телефон через Fox. Нижче макет, кнопки клікаються.</p>
+    <div class="win">
+      <div class="bar">
+        <span class="name">Fox Board</span><span class="url">localhost:4777</span>
+        <span class="sp"></span>
+        <span class="stat">Працює <b id="sRun">6</b> з 8</span>
+        <span class="stat hot">Для тебе <b id="sWait">4</b></span>
+        <span class="stat">Черга <b id="sQ">4</b></span>
+        <span class="stat">Сьогодні на проді <b id="sDone">4</b></span>
+        <button class="btn" id="pause" type="button">Пауза запусків</button>
+      </div>
+      <div class="cols">
+        <div class="col">
+          <div class="colh"><h3>Для тебе: плани, результати, питання</h3><span class="n" id="cWait"></span></div>
+          <div id="wait"></div>
+        </div>
+        <div class="col">
+          <div class="colh"><h3>Працюють зараз</h3><span class="n" id="cRun"></span></div>
+          <div id="runs"></div>
+        </div>
+      </div>
+      <div class="queue">
+        <div class="colh"><h3>Черга</h3><span class="n">запуститься сама, коли можна</span></div>
+        <div id="queue"></div>
+      </div>
+    </div>
+    <p class="note">Дані в макеті вигадані для прикладу.</p>
+  </div>
+</section>
+
+<script>
+{
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const W='#ffffff',LI='#e6f5c8',CO='#ff6f59',GR='#00463c',PILL='#0b5a4d';
+const Y=230;
+const trunk=[{x:40,n:'Ти',s:'вхід'},{x:115,n:'Fox',s:'не працює'},{x:190,n:'Manager',s:'задачі'},{x:265,n:'план',s:'великі: твоє «ок»',plan:1},{x:340,n:'todo',s:'черга'}];
+const authors=[
+  {n:'designer',s:'спека · прототип · UI',y:60},
+  {n:'developer',s:'код і тести',y:120},
+  {n:'qa',s:'тестова інфраструктура',y:180},
+  {n:'seo',s:'аудит · SEO-зміни',y:240},
+  {n:'devops',s:'CI · Docker · хостинг',y:300},
+  {n:'researcher',s:'звіт з джерелами',y:420,soft:1},
+  {n:'writer',s:'документи · курси · пости',y:480,soft:1}
+];
+const AX=400,AW=200,PH=44,GX=720,GW=170,RX=925,RW=175,CK=1140,DN=1215;
+const gates=[{n:'reviewer',s:"рев'ю зміни · Opus",y:170},{n:'qa · прогін',s:'приховані E2E · вердикт',y:290}];
+const qaHidden={n:'qa · кейси → E2E',s:'паралельно, автор не бачить',y:362};
+let g=`<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${LI}"/></marker></defs>`;
+const line=(d,c,w,extra='')=>`<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" ${extra}/>`;
+const txt=(x,y,t,o={})=>`<text x="${x}" y="${y}" text-anchor="${o.a||'middle'}" fill="${o.c||LI}" style="font-size:${o.s||13}px;font-weight:${o.w||400}${o.ns?';stroke:none':''}">${esc(t)}</text>`;
+g+=txt(AX+AW/2,22,'автор: manager обирає одного',{c:W,w:600});
+g+=txt(GX+GW/2,350,'перевірка паралельно',{c:W,w:600});
+g+=line(`M40 ${Y}H340`,W,7);
+authors.forEach(a=>{g+=line(`M340 ${Y}C372 ${Y} 372 ${a.y} ${AX} ${a.y}`,a.soft?LI:W,a.soft?4:5);});
+authors.filter(a=>!a.soft).forEach(a=>{g+=line(`M${AX+AW} ${a.y}C640 ${a.y} 640 ${Y} 680 ${Y}`,W,5);});
+g+=line(`M340 ${Y}C372 ${Y} 372 ${qaHidden.y} ${AX} ${qaHidden.y}`,CO,3,'stroke-dasharray="2 6"');
+g+=line(`M${AX+AW} ${qaHidden.y}C665 ${qaHidden.y} 665 290 ${GX} 290`,CO,3,'stroke-dasharray="2 6"');
+gates.forEach(q=>{g+=line(`M680 ${Y}C700 ${Y} 700 ${q.y} ${GX} ${q.y}`,W,5);g+=line(`M${GX+GW} ${q.y}C915 ${q.y} 915 ${Y} ${RX} ${Y}`,W,5);});
+g+=line(`M${RX+RW} ${Y}H${DN}`,W,7);
+authors.filter(a=>a.soft).forEach(a=>{g+=line(`M${AX+AW} ${a.y}C640 ${a.y} 640 450 680 450`,LI,4);});
+g+=line(`M680 450H1100C1128 450 ${CK} 420 ${CK} 248`,LI,4);
+g+=txt(890,438,'без коду: результат одразу тобі');
+g+=line(`M795 146C785 96 660 92 612 92`,LI,2,'stroke-dasharray="6 5" marker-end="url(#ah)"');
+g+=txt(770,76,'доробка ≤2 від reviewer або QA');
+g+=line(`M${CK+12} 246C1172 330 1172 590 1080 590H300C215 590 190 400 190 250`,LI,2,'stroke-dasharray="6 5" marker-end="url(#ah)"');
+g+=txt(700,612,'правка після релізу → manager → нова задача fix_of');
+const pill=(x,y,w,n,s,o={})=>`<rect x="${x}" y="${y-PH/2}" width="${w}" height="${PH}" rx="22" fill="${o.fill||PILL}" stroke="${o.st||W}" stroke-width="${o.sw||3}"/>`+txt(x+w/2,y-3,n,{c:o.nc||W,s:15,w:600,ns:o.ns})+txt(x+w/2,y+14,s,{c:o.sc||LI,s:12,ns:o.ns});
+authors.forEach(a=>{g+=pill(AX,a.y,AW,a.n,a.s,a.soft?{st:LI,sw:2}:{});});
+gates.forEach(q=>{g+=pill(GX,q.y,GW,q.n,q.s);});
+g+=pill(AX,qaHidden.y,AW,qaHidden.n,qaHidden.s,{st:CO,sw:2});
+g+=pill(RX,Y,RW,'release','push · деплой · перевірка',{fill:W,st:W,nc:GR,sc:GR,ns:1});
+trunk.forEach(t=>{g+=`<circle cx="${t.x}" cy="${Y}" r="11" fill="${GR}" stroke="${t.plan?CO:W}" stroke-width="4"/>`+(t.plan?txt(t.x,Y+36,t.n,{c:'#ffb3a6',s:15,w:600})+txt(t.x,Y+53,'великі задачі:')+txt(t.x,Y+69,'твоє «ок»'):txt(t.x,Y-36,t.n,{c:W,s:15,w:600})+txt(t.x,Y-19,t.s));});
+g+=`<circle cx="${CK}" cy="${Y}" r="15" fill="${CO}" stroke="${W}" stroke-width="4"/>`+txt(CK,Y-42,'check',{c:'#ffb3a6',s:15,w:600})+txt(CK,Y-25,'живе: подивись');
+g+=`<circle cx="${DN}" cy="${Y}" r="11" fill="${LI}" stroke="${W}" stroke-width="4"/>`+txt(DN,Y+34,'done',{c:W,s:15,w:600})+txt(DN,Y+52,'закрито');
+if(!reduce){const p=`M40 ${Y}H340C372 ${Y} 372 120 ${AX} 120H${AX+AW}C640 120 640 ${Y} 680 ${Y}C700 ${Y} 700 170 ${GX} 170H${GX+GW}C915 170 915 ${Y} ${RX} ${Y}H${DN}`;g+=`<circle r="7" fill="${CO}" stroke="${W}" stroke-width="2"><animateMotion dur="10s" repeatCount="indefinite" path="${p}"/></circle>`;}
+document.getElementById('map').innerHTML=g;
+
+const R=[
+  {grp:'Розмова і план'},
+  {n:'fox',m:'Sonnet',d:'Розмовляє з тобою, приймає вхід, показує результати. Сам нічого не виконує.',w:'Завжди на зв\'язку: термінал, телефон, Telegram.'},
+  {n:'manager',m:'Opus',d:'Розбирає вхід на задачі. Обирає проєкт, репозиторій, автора і порядок. Пише, що має бути правдою на живому продукті.',w:'Запускається у фоні на кожен твій вхід.'},
+  {grp:'Автори: один на задачу'},
+  {n:'designer',m:'Sonnet',d:'Флоу, стани, адаптив, доступність. Віддає спеку, HTML-прототип або правку UI в коді.',w:'Нова фіча з інтерфейсом, редизайн.'},
+  {n:'developer',m:'Sonnet',d:'Код і тести на власній гілці. Найменша зміна, що виконує всі пункти «Done when».',w:'Фічі, баги, рефакторинг, API, БД.'},
+  {n:'qa',m:'Sonnet',d:'Як автор налаштовує тестову інфраструктуру і великі набори E2E, відтворює баги тестами.',w:'Задачі саме про тести.'},
+  {n:'seo',m:'Sonnet',d:'Технічний аудит із доказами або впровадження: мета-теги, schema, sitemap, швидкість.',w:'Видимість у пошуку й AI-пошуку.'},
+  {n:'devops',m:'Sonnet',d:'CI/CD, Docker, конфіги хостингу, моніторинг. Пише список потрібних секретів, самих значень не торкається.',w:'Збірка, пайплайни, інфраструктура як код.'},
+  {n:'researcher',m:'Sonnet',d:'Звіт із джерелами: факти окремо від висновків, таблиця варіантів, рекомендація й ризик.',w:'Вибір технології, ринок, статті, датасети.'},
+  {n:'writer',m:'Sonnet',d:'Документація, лекції, лабораторні, пости, листи. Чернетки, нічого не публікує.',w:'Будь-які тексти для людей.'},
+  {grp:'Перевірка і реліз: Fox додає сам'},
+  {n:'reviewer',m:'Opus',d:'Незалежне рев\'ю: коректність, обсяг, тести, безпека. Блокують лише зауваження «must» з доказом.',w:'Кожна зміна з кодом.'},
+  {n:'qa · кейси і приховані E2E',m:'Sonnet',d:'До старту пише тест-кейси з очікуваним результатом, їх бачить автор. Потім паралельно з автором автоматизує їх, спершу всі E2E. Код тестів автор не бачить.',w:'Кожна задача з кодом (qa: true за замовчуванням).'},
+  {n:'qa · прогін',m:'Sonnet',d:'Паралельно з reviewer: запускає приховані тести двічі, проходить головні сценарії зі скріншотами, вердикт PASS або FAIL. Тести йдуть у реліз як регресійні.',w:'Після автора, разом з reviewer.'},
+  {n:'release',m:'Sonnet',d:'Rebase, тести, CHANGES.md, push, чекає деплою, перевіряє прод, пише, як відкотити. Один на репозиторій одночасно.',w:'Після схвалення перевірок, якщо репозиторій має політику ship.'}
+];
+let rh='',open=false;
+R.forEach(r=>{if(r.grp){if(open)rh+='</div>';rh+=`<p class="grp">${esc(r.grp)}</p><div class="roles">`;open=true;}else{rh+=`<div class="rc"><div class="top"><span class="nm">${esc(r.n)}</span><span class="md">${esc(r.m)}</span></div><p>${esc(r.d)}</p><p class="w">Коли: ${esc(r.w)}</p></div>`;}});
+if(open)rh+='</div>';
+document.getElementById('roles').innerHTML=rh;
+
+const routes=[
+  {t:'Нова фіча з інтерфейсом',c:['manager','план: твоє «ок»','qa: тест-кейси','designer → developer ∥ qa: E2E','reviewer ∥ qa: прогін','release','ти дивишся']},
+  {t:'Баг на проді',c:['manager','qa: кейс, що відтворює баг','developer ∥ qa: E2E','reviewer ∥ qa: прогін','release','ти дивишся']},
+  {t:'SEO',c:['manager','seo: аудит','seo або developer: виправлення','reviewer','release','ти дивишся']},
+  {t:'CI в усіх веб-проєктах',c:['manager','план: твоє «ок»','devops × кожен проєкт паралельно','reviewer','release','ти дивишся']},
+  {t:'Дослідження',c:['manager','researcher','ти читаєш звіт']},
+  {t:'Лекція, пост, документ',c:['manager','writer','ти читаєш чернетку']}
+];
+document.getElementById('routes').innerHTML=routes.map(r=>`<div class="route"><span class="ttl">${esc(r.t)}</span>${r.c.map((c,i)=>`${i?'<span class="arr">→</span>':''}<span class="chip${i===r.c.length-1||c.startsWith('план')?' you':''}">${esc(c)}</span>`).join('')}</div>`).join('');
+
+const wait=[
+  {id:'P-004',p:'my-app',r:'план',t:'Мультимісто: маршрут через 3 міста',d:'Що отримаєш: пошук з 2 зупинками на сайті. Кроки: designer → developer (бекенд) ∥ developer (сайт) → reviewer ∥ qa → release. Не входить: оплата. Ризик: час пошуку, перевіряється тестом швидкості.',a:['Ок','Правка','Відкрити план']},
+  {id:'T-021',p:'my-app',r:'на проді',t:'Сторінка маршруту показує зворотну поїздку',d:'Живе з 14:32, деплой the host успішний, CHANGES.md оновлено. Перевір сам: пошук Варшава → Мілан, вкладка «Назад».',a:['Ок','Правка','Відкрити сайт']},
+  {id:'T-014',p:'my-app',r:'звіт',t:'SEO-аудит сторінок маршрутів',d:'12 проблем, 3 критичні. 2 критичні вже виправляються в T-016.',a:['Ок','Правка','Відкрити звіт']},
+  {id:'T-009',p:'my-course',r:'питання',t:'Лабораторна 3: Python чи C#?',d:'Чернетка готова для обох варіантів до кроку 2. Потрібне твоє рішення.',a:['Відповісти']}
+];
+const runs=[
+  {id:'T-016',p:'my-app',r:'developer',t:'Генерація sitemap',m:24,l:'Крок 3 з 5: тести для sitemap.ts'},
+  {id:'T-022',p:'FitRPG',r:'release',t:'Щоденні квести',m:6,l:'Push у main, чекаю деплой (2 з 5 хв)'},
+  {id:'T-019',p:'my-app',r:'reviewer',t:'Фільтр нічних пересадок',m:4,l:'Читаю diff, запускаю тести'},
+  {id:'T-019',p:'my-app',r:'qa',t:'Фільтр нічних пересадок',m:4,l:'E2E: пошук з нічною пересадкою, 1 з 3'},
+  {id:'T-030',p:'my-course',r:'researcher',t:'Датасети для українського токенізатора',m:18,l:'Знайдено 7 джерел, перевіряю ліцензії'},
+  {id:'T-011',p:'ai-dept-motion',r:'designer',t:'Шаблон анонсу події',m:9,l:'HTML-прототип, мобільна версія'}
+];
+const queue=[
+  {id:'T-033..T-036',p:'my-app',r:'план',t:'Мультимісто, 4 задачі',w:'чекають «ок» на план P-004'},
+  {id:'T-018',p:'my-app',r:'qa',t:'E2E: оплата',w:'чекає T-016'},
+  {id:'T-023',p:'FitRPG',r:'release',t:'Push-сповіщення',w:'чекає release-lock (T-022)'},
+  {id:'T-031',p:'my-course',r:'writer',t:'Лекція 5: рекурсія',w:'стартує в наступному tick'}
+];
+let done=4,paused=false;
+const $=id=>document.getElementById(id);
+function render(){
+  $('wait').innerHTML=wait.length?wait.map((c,i)=>`<div class="card"><div class="meta"><span class="id">${esc(c.id)}</span><span>${esc(c.p)}</span><span class="role">${esc(c.r)}</span></div><div class="t">${esc(c.t)}</div><p class="d">${esc(c.d)}</p><div class="acts">${c.a.map(a=>`<button type="button" class="btn${a==='Ок'?' go':''}" data-i="${i}" data-a="${esc(a)}">${esc(a)}</button>`).join('')}</div><div class="reply" id="rp${i}"><textarea id="tx${i}" aria-label="Текст для ${esc(c.id)}" placeholder="Що змінити або відповідь"></textarea><button type="button" class="btn go" data-i="${i}" data-a="send">Надіслати</button></div></div>`).join(''):'<p class="empty">Нічого не чекає. Агенти працюють.</p>';
+  $('runs').innerHTML=runs.map(r=>`<div class="run"><span class="dot" aria-hidden="true"></span><div><div class="meta"><span class="id">${esc(r.id)}</span><span>${esc(r.p)}</span><span class="role">${esc(r.r)}</span></div><div class="t">${esc(r.t)}</div></div><span class="tm">${r.m} хв</span><div class="log">${esc(r.l)}</div></div>`).join('');
+  $('queue').innerHTML=queue.map(q=>`<div class="q"><span class="id">${esc(q.id)}</span><span>${esc(q.p)}</span><span class="role">${esc(q.r)}</span><span>${esc(q.t)}</span><span class="why">${esc(paused?'пауза запусків':q.w)}</span></div>`).join('');
+  $('sRun').textContent=runs.length;$('sWait').textContent=wait.length;$('sQ').textContent=queue.length;$('sDone').textContent=done;
+  $('cWait').textContent=wait.length;$('cRun').textContent=runs.length+' з 8';
+}
+$('wait').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const i=+b.dataset.i,a=b.dataset.a;
+  if(a==='Ок'){const c=wait.splice(i,1)[0];if(c.r==='план'){const k=queue.findIndex(q=>q.r==='план');if(k>=0)queue.splice(k,1);runs.unshift({id:'T-033',p:c.p,r:'designer',t:'Мультимісто: екран маршруту',m:0,l:'План схвалено, старт'});if(runs.length>8)runs.pop();}else done++;render();}
+  else if(a==='Правка'||a==='Відповісти'){$('rp'+i).classList.toggle('on');const t=$('tx'+i);if(t)t.focus();}
+  else if(a==='send'){const c=wait[i];const t=$('tx'+i).value.trim();if(!t){$('tx'+i).focus();return;}wait.splice(i,1);
+    runs.unshift({id:c.r==='на проді'?'T-032':c.id,p:c.p,r:c.r==='питання'?'writer':'manager',t:c.r==='на проді'?'Правка до '+c.id:c.t,m:0,l:(c.r==='на проді'?'Нова задача fix_of '+c.id+': ':'Продовжує з відповіддю: ')+t.slice(0,60)});
+    if(runs.length>8)runs.pop();render();}
+});
+$('pause').addEventListener('click',()=>{paused=!paused;$('pause').textContent=paused?'Продовжити запуски':'Пауза запусків';render();});
+render();
+}
+</script>
+</body>
+</html>

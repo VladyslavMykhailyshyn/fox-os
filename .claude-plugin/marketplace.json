@@ -1,0 +1,11 @@
+{
+  "name": "fox-os",
+  "owner": { "name": "local" },
+  "plugins": [
+    {
+      "name": "fox",
+      "source": "./plugins/fox",
+      "description": "Fox agent roles and skills"
+    }
+  ]
+}

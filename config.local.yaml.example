@@ -1,0 +1,11 @@
+# Copy to config.local.yaml (gitignored). Any key of config.yaml can be overridden here.
+# Do not put secrets here. Secrets go only into environment variables.
+runner: dry          # dry = only log the launch commands (safe first run). Remove this line or set `bg` for real agent sessions.
+# max_parallel: 4    # agent sessions at once
+# board_port: 4777
+# notify: false      # Windows toast notifications
+# claude_path: /full/path/to/claude   # only if `claude` is not found on PATH
+# Other agent CLI (not verified with a real Codex run). Use `runner: cmd` and a list; placeholders:
+# {prompt} {prompt_file} {cwd} {task_id} {lane} {role_file}. The command must start the agent and return.
+# runner: cmd
+# runner_cmd: ["codex", "exec", "--sandbox", "workspace-write", "{prompt}"]   # the command runs in the project root; see README
