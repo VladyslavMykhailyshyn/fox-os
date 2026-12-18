@@ -37,8 +37,8 @@ def load_watch() -> dict[str, dict[str, str]]:
         return {}
 
 
-def transcript_size(session: str) -> int | None:
-    """Size of the Claude transcript `<config dir>/projects/*/<session>.jsonl`, or None when it is not found.
+def transcript_path(session: str) -> Path | None:
+    """The Claude transcript `<config dir>/projects/*/<session>.jsonl`, or None when it is not found.
 
     Read-only. Stdlib only. A session id from the registry is a uuid, so the glob cannot escape the folder."""
     if not session or not re.fullmatch(r"[0-9A-Za-z-]{8,64}", session):
@@ -46,10 +46,28 @@ def transcript_size(session: str) -> int | None:
     root = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     try:
         for path in root.glob(f"*/{session}.jsonl"):
-            return path.stat().st_size
+            return path
     except OSError:
         pass
     return None
+
+
+def transcript_size(session: str) -> int | None:
+    """Size of the transcript of a session, or None when it is not found."""
+    path = transcript_path(session)
+    try:
+        return path.stat().st_size if path else None
+    except OSError:
+        return None
+
+
+def transcript_mtime(session: str) -> dt.datetime | None:
+    """Last write time of the transcript of a session, or None when it is not found."""
+    path = transcript_path(session)
+    try:
+        return dt.datetime.fromtimestamp(path.stat().st_mtime) if path else None
+    except OSError:
+        return None
 
 
 def observe(store: Store, live: dict[str, dict[str, Any]] | None, lane_live: Any, size_of: Any = None) -> None:

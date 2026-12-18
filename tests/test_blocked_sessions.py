@@ -243,3 +243,90 @@ def test_board_shows_blocked_session_minutes(home: Path) -> None:
     assert [f["kind"] for f in snap["tasks"][0]["stuck"]] == ["idle"]  # the existing "стоїть без руху" flag, at quiet_flag_minutes
     core = (Path(sched.__file__).parent / "static" / "board-core.js").read_text(encoding="utf-8")
     assert "сесія чекає (blocked)" in core
+
+
+# ---- listed "working" with status "idle": no progress for idle_grace_minutes
+
+IDLE_LISTED = {"state": "working", "status": "idle"}
+
+
+def age_lane(sid: str, minutes: int) -> None:
+    """Move every progress mark of the qa lane back in time (task `updated`, lane start, registry start)."""
+    age_task("DEMO-1", minutes)
+    path = Store().task_path("DEMO-1")
+    text = path.read_text(encoding="utf-8")
+    path.write_text(re.sub(r"(?m)^(\s+qa: )'?\d{4}-[^\n]*$", lambda m: f"{m.group(1)}'{minutes_ago(minutes)}'", text, count=1), encoding="utf-8")
+    reg = sched.load_registry()
+    reg[sid]["started"] = minutes_ago(minutes)
+    sched.register(sid, reg[sid])
+
+
+def started_qa(monkeypatch: pytest.MonkeyPatch) -> str:
+    monkeypatch.setattr(watchdog, "transcript_mtime", lambda session: None)
+    add(CODE_TASK)
+    sched.tick()
+    return Store().get("DEMO-1").sessions["qa"]
+
+
+def test_idle_status_with_working_state_is_stopped_and_relaunched(home: Path, stopper: Stopper, monkeypatch: pytest.MonkeyPatch) -> None:
+    sid = started_qa(monkeypatch)
+    age_lane(sid, 48)
+    msgs = sched.tick(live={sid: dict(IDLE_LISTED)})
+    assert stopper.calls == [sid[:8]]
+    assert any("stuck" in m and "stopped" in m for m in msgs)
+    assert started(msgs) == ["DEMO-1 qa (cases)"]  # the recovered lane relaunches in the same tick
+    t = Store().get("DEMO-1")
+    assert t.recoveries["qa"] == 1 and t.sessions["qa"] != sid
+    assert sched.load_registry()[sid]["stopped"]
+
+
+def test_todo_lane_with_idle_working_session_is_not_skipped(home: Path, stopper: Stopper, monkeypatch: pytest.MonkeyPatch) -> None:
+    sid = started_qa(monkeypatch)
+    flow.ask(Store(), "DEMO-1", "qa", "Which date format?")
+    flow.answer(Store(), "DEMO-1", "ISO")
+    age_lane(sid, 48)
+    msgs = sched.tick(live={sid: dict(IDLE_LISTED)})
+    assert not any("still runs this lane" in m for m in msgs)
+    assert stopper.calls == [sid[:8]]
+    assert started(msgs) == ["DEMO-1 qa (cases)"]
+
+
+def test_recent_activity_keeps_idle_status_session(home: Path, stopper: Stopper, monkeypatch: pytest.MonkeyPatch) -> None:
+    sid = started_qa(monkeypatch)
+    age_lane(sid, 48)
+    monkeypatch.setattr(watchdog, "transcript_mtime", lambda session: dt.datetime.now() - dt.timedelta(minutes=3))
+    sched.tick(live={sid: dict(IDLE_LISTED)})
+    assert stopper.calls == []
+    assert Store().get("DEMO-1").lanes["qa"] == "doing"
+
+
+def test_idle_grace_zero_is_off(home: Path, stopper: Stopper, monkeypatch: pytest.MonkeyPatch) -> None:
+    sid = started_qa(monkeypatch)
+    age_lane(sid, 48)
+    cfg = {**CFG, "idle_grace_minutes": 0}
+    assert sched.effective_state(IDLE_LISTED, Store().get("DEMO-1"), "qa", sched.load_registry(), cfg) == "working"
+
+
+def test_idle_status_with_open_question_is_not_touched(home: Path, stopper: Stopper, monkeypatch: pytest.MonkeyPatch) -> None:
+    sid = started_qa(monkeypatch)
+    flow.ask(Store(), "DEMO-1", "qa", "Which date format?")
+    age_lane(sid, 48)
+    sched.tick(live={sid: dict(IDLE_LISTED)})
+    assert stopper.calls == []
+
+
+def test_plain_working_session_is_never_stopped(home: Path, stopper: Stopper, monkeypatch: pytest.MonkeyPatch) -> None:
+    sid = started_qa(monkeypatch)
+    age_lane(sid, 48)
+    sched.tick(live={sid: {"state": "working", "status": "busy"}})
+    sched.tick(live={sid: {"state": "working"}})
+    assert stopper.calls == []
+
+
+def test_board_shows_idle_session_without_progress(home: Path, stopper: Stopper, monkeypatch: pytest.MonkeyPatch) -> None:
+    sid = started_qa(monkeypatch)
+    age_lane(sid, 48)
+    lane = snapshot({sid: dict(IDLE_LISTED)})["tasks"][0]["lanes"][0]
+    assert lane["idle_min"] >= 47
+    core = (Path(sched.__file__).parent / "static" / "board-core.js").read_text(encoding="utf-8")
+    assert "сесія стоїть без руху" in core

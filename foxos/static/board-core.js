@@ -104,6 +104,7 @@ const Fox = (() => {
     if (l.state === 'done') return {key: 'done', label: 'готово'};
     if (l.state !== 'doing') return {key: 'todo', label: 'чекає черги'};
     if (l.live === 'blocked') return {key: 'warn', label: 'сесія чекає (blocked)' + (l.blocked_min ? ' ' + l.blocked_min + ' хв' : ''), bad: true};
+    if (l.idle_min) return {key: 'warn', label: 'сесія стоїть без руху ' + l.idle_min + ' хв', bad: true};
     if (l.live === 'gone') return {key: 'stop', label: 'сесії нема', bad: true};
     return {key: 'doing', label: 'працює'};
   }

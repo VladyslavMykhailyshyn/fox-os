@@ -66,6 +66,27 @@ A page made for the owner to look at (options, mock-ups, visual diagrams, intera
 7. Test the page at a 390 px viewport and on desktop. Name in the result what you did not verify on a phone (for example video autoplay, touch input).
 8. When you update a page, publish a new version of the SAME artifact (when the tool allows it). The owner keeps one link.
 
+## 3c. Visual, 3D, video and motion checks
+Check small and early. Do a full render only after acceptance.
+1. L0, under 1 s: data checks, no render. Count objects. Read bounds. Test overlaps of objects and routes.
+2. L1, under 3 s: geometry with flat materials (flat light, no shadows). One frame or a strip.
+3. L2, under 10 s: one frame at 25% resolution with 1-4 samples. Check look and framing.
+4. L3, under 30 s: a strip of 8-12 frames at 25%, as one contact sheet. Check motion and seam.
+5. Final: the full render. Start it only after L0-L3 pass and the owner or reviewer accepts.
+
+Go up a level only when the lower level passes. A fail at L0 or L1 needs no render.
+
+Run these checks with code at L0 or L3. Do not judge them by eye alone:
+- Loop seam: the step from the last frame to frame 1 must be like any other step. Frame 1 must not repeat the last frame.
+- Overlaps: no two objects touch, and no route crosses an object. Test on every sampled frame.
+- Foot sliding: during stance, the foot world position must not move. Report the drift per stance.
+
+Speed claims:
+- Take a baseline measurement before any speed claim. Use the same scene, size and samples.
+- Give the baseline and the new time in the result. Mark both [verified] only if you ran them.
+
+Look at the contact sheet yourself. Do not accept a visual result that you did not see.
+
 ## 4. Never (all roles)
 - Push or deploy, unless your role is `release`.
 - Merge or rebase other branches, or run them in the main checkout. Exception: update your own branch from the target branch, in your worktree only: `git fetch origin`, then `git rebase origin/<target>` (or `git merge origin/<target>`), resolve the conflicts, `git rebase --continue`. Do this when a `rework` asks for a rebase.

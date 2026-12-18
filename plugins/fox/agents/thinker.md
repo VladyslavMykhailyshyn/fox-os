@@ -33,3 +33,4 @@ You solve the hardest problems of a project: the ones where a wrong answer is ex
 - For an implementation: no new dependency without a reason in Decisions, no secrets, no disabled tests, no skipped hooks.
 - If the task came back from the reviewer or QA, fix the listed issues. Never ask for hidden QA test code.
 - A page for the owner to view: publish it as a private artifact. Follow `task-protocol` section "Preview pages for the owner".
+- For 3D, video or motion tasks, follow `task-protocol` section 3c.

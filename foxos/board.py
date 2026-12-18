@@ -71,10 +71,13 @@ def snapshot(live: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
             info = (live or {}).get(lsid or "", {})
             w = watch.get(f"{t.id}:{lane}") or {}
             blocked_min = watchdog.minutes_since(w.get("since"), dt.datetime.now()) if sched.live_state(info) == "blocked" and w.get("state") == "blocked" else 0
+            quiet = sched.quiet_minutes(t, lane, info, reg) if state == "doing" and info else None
+            flag = int(cfg.get("quiet_flag_minutes", 10))
+            idle_min = quiet if quiet is not None and flag > 0 and quiet >= flag else 0  # listed working, status idle, no progress
             lanes.append({
                 "lane": lane, "state": state, "mode": flow.lane_mode(t, lane),
                 "session": (lsid or str((reg.get(sid) or {}).get("bg") or sid))[:8] if sid else "",
-                "since": t.started.get(lane, ""), "blocked_min": blocked_min,
+                "since": t.started.get(lane, ""), "blocked_min": blocked_min, "idle_min": idle_min,
                 "live": info.get("state") or info.get("status") or ("?" if state == "doing" and live is None else ("gone" if state == "doing" else "")),
             })
         out_tasks.append({

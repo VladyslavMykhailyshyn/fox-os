@@ -553,6 +553,38 @@ def live_state(info: dict[str, Any]) -> str:
     return str(info.get("state") or info.get("status") or "").lower()
 
 
+def quiet_minutes(task: Task, lane: str, info: dict[str, Any], reg: dict[str, dict[str, Any]]) -> int | None:
+    """Minutes without progress of a lane session that is listed as state "working" but status not working
+    (for example status "idle"). None when the listing shows no such mismatch, or when the task waits on the owner.
+
+    Progress = the latest of: task `updated`, lane launch time, registry start time, last write of the session
+    transcript. Each can only make the session look more active, never less."""
+    status = str(info.get("status") or "").lower()
+    if str(info.get("state") or "").lower() not in WORKING_STATES or not status or status in WORKING_STATES:
+        return None
+    if (task.status == "check" and task.check == "question") or task.needs_open or any(q.get("state") == "open" for q in task.questions):
+        return None
+    sid = task.sessions.get(lane, "")
+    marks = [parse_time(task.updated), parse_time(task.started.get(lane)), parse_time((reg.get(sid) or {}).get("started")),
+             watchdog.transcript_mtime(sid)]
+    seen = [m for m in marks if m is not None]
+    if not seen:
+        return None
+    return max(0, int((dt.datetime.now() - max(seen)).total_seconds() // 60))
+
+
+def effective_state(info: dict[str, Any], task: Task, lane: str, reg: dict[str, dict[str, Any]], cfg: dict[str, Any]) -> str:
+    """`live_state`, but a "working" session whose status is idle (or another non-working status) and that made
+    no progress for `idle_grace_minutes` counts as that status. Anything else is unchanged."""
+    state = live_state(info)
+    grace = int(cfg.get("idle_grace_minutes", 20))
+    if grace > 0 and state in WORKING_STATES:
+        quiet = quiet_minutes(task, lane, info, reg)
+        if quiet is not None and quiet >= grace:
+            return str(info.get("status") or "").lower()
+    return state
+
+
 def same_dir(a: Any, b: Path) -> bool:
     return str(a or "").replace("\\", "/").rstrip("/").lower() == b.as_posix().rstrip("/").lower()
 
@@ -600,7 +632,7 @@ def launch(store: Store, item: Launch, cfg: dict[str, Any], runner: Runner,
         running = find_live(task, item.lane, proj.root, live, since=task.started.get(item.lane))
         if running:
             old_sid = task.sessions.get(item.lane, "")
-            state = live_state((live or {}).get(running, {}))
+            state = effective_state((live or {}).get(running, {}), task, item.lane, load_registry(), cfg)
             if (old_sid and live_id(old_sid, load_registry().get(old_sid) or {}, live or {}) == running
                     and state in STOPPABLE_STATES):
                 # the lane starts again (owner answer, note, rework, recovery) but its old session is blocked or idle:
@@ -781,7 +813,9 @@ def lane_live_state(store: Store, t: Task, lane: str, live: dict[str, dict[str, 
             lsid = find_live(t, lane, store.project(t.project).root, live, reg, since=t.started.get(lane))
         except FoxError:
             lsid = None
-    return live_state(live[lsid]) if lsid and lsid in live else ""
+    if not lsid or lsid not in live:
+        return ""
+    return effective_state(live[lsid], t, lane, reg, load_config())
 
 
 def reap(store: Store, cfg: dict[str, Any], live: dict[str, dict[str, Any]] | None) -> list[str]:
@@ -832,13 +866,19 @@ def _recover_stuck(store: Store, cfg: dict[str, Any], t: Task, lane: str, sid: s
     is still `doing`): stop only that session and set the lane to `todo`, so the next launch relaunches it.
     After `stuck_recoveries` automatic recoveries of a lane, ask the owner instead."""
     state = live_state(info)
+    stale = effective_state(info, t, lane, reg, cfg) != state  # listed "working" but status idle, no progress for the grace time
     w = watchdog.load_watch().get(f"{t.id}:{lane}") or {}
+    if stale:
+        state = str(info.get("status") or "").lower()
+        w = {"state": state, "session": sid, "since": now()}  # the grace time is already measured from task and transcript
     if state not in watchdog.STUCK_STATES or w.get("state") != state or w.get("session") != sid:
         return None
     if state == "blocked" and (t.status == "check" and t.check == "question" or any(q.get("state") == "open" for q in t.questions)):
         return None  # the task waits on an owner question: the blocked session is not touched
     idle = watchdog.minutes_since(w.get("since"), dt.datetime.now())
     wait = int(cfg.get("blocked_grace_minutes", 15)) if state == "blocked" else int(cfg.get("stuck_after_minutes", 30))
+    if stale:
+        idle, wait = quiet_minutes(t, lane, info, reg) or 0, 0
     if idle < wait:
         return None
     limit = int(cfg.get("stuck_recoveries", 2))
