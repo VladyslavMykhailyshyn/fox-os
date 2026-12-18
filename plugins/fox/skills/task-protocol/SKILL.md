@@ -55,6 +55,17 @@ Write everything another agent will read in STE with `[verified]`/`[assumed]` ma
 - Time limit: wrap every long check in `timeout 300` (for example `timeout 300 pytest -k name`). On Windows use the Git Bash `timeout`. For e2e use `timeout 600`. A command that exceeds its limit is `not-verified: timed out`. Do not wait for it. Run a narrower command (`-k`, one file) and write "partial" in your result.
 - Waiting: run at most one background wait loop, and check at most 2 times. Then report the command as `not-verified: timed out`. Do not start a second full run while the first one still runs.
 
+## 3b. Preview pages for the owner
+A page made for the owner to look at (options, mock-ups, visual diagrams, interactive demos, HTML reports) is a preview. Preview rules for all roles:
+1. Publish a preview as a private Claude artifact with the `claude-artifacts` tools (`mcp__claude-artifacts__*`). Call its `guide` first. In the result, write the artifact URL first, then the local file as a fallback. The owner opens the URL on a phone (Remote Control).
+2. Make the page self-contained first: inline CSS and JS, small assets. Check the size limits in the guide. For a video or a big asset, publish a poster or still image and say so.
+3. Never publish secrets, tokens, personal data, local absolute paths in visible text, reference photos or third-party material you may not share, source files or logs. Make a cleaned copy in the scratchpad and publish the copy. Do not change the original.
+4. Do not claim the page is shared. An artifact is private to the owner, and an agent cannot change sharing.
+5. If the artifact tools are not available in your session, or the page does not fit, say so in the result and give the local path. Do not use another upload way, third-party hosting or a public link.
+6. A design preview is for choosing before any app change. Do not deploy it.
+7. Test the page at a 390 px viewport and on desktop. Name in the result what you did not verify on a phone (for example video autoplay, touch input).
+8. When you update a page, publish a new version of the SAME artifact (when the tool allows it). The owner keeps one link.
+
 ## 4. Never (all roles)
 - Push or deploy, unless your role is `release`.
 - Merge or rebase other branches, or run them in the main checkout. Exception: update your own branch from the target branch, in your worktree only: `git fetch origin`, then `git rebase origin/<target>` (or `git merge origin/<target>`), resolve the conflicts, `git rebase --continue`. Do this when a `rework` asks for a rebase.

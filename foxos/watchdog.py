@@ -139,6 +139,7 @@ def find_stuck(tasks: list[Task], cfg: dict[str, Any], watch: dict[str, dict[str
     long_min = int(cfg["long_lane_minutes"])
     ask_min = int(cfg["question_stale_minutes"])
     cli_n = int(cfg["cli_failures_stuck"])
+    quiet_blocked = int(cfg.get("quiet_flag_minutes", 10))
     out: dict[str, list[dict[str, Any]]] = {}
 
     def add(task: Task, kind: str, lane: str, minutes: int, text: str) -> None:
@@ -159,7 +160,9 @@ def find_stuck(tasks: list[Task], cfg: dict[str, Any], watch: dict[str, dict[str
             w = watch.get(f"{t.id}:{lane}") or {}
             if w.get("state") in STUCK_STATES or w.get("state") == "gone":
                 age = minutes_since(w.get("since"), at)
-                if age >= stuck_min:
+                # a blocked session is flagged early (same flag, no second one): after `quiet_flag_minutes`
+                limit = quiet_blocked if w.get("state") == "blocked" and quiet_blocked > 0 else stuck_min
+                if age >= limit:
                     add(t, "idle", lane, age, f"{lane}: session is {w.get('state')} for {age} min.")
             quiet_min = int(cfg.get("quiet_flag_minutes", 10))
             if quiet_min > 0 and w.get("state") == "working" and w.get("grown"):

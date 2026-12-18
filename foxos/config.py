@@ -24,6 +24,8 @@ DEFAULTS: dict[str, Any] = {
     "notify": True,
     "after_default": "closed",  # what `after: [ID]` waits for: closed (done or result ready) | pushed (code on the target branch)
     "stuck_after_minutes": 30,  # a running lane whose session is idle or blocked this long is reported as stuck
+    "blocked_grace_minutes": 15,  # a "blocked" session counts as alive this long; then, with no owner question open, Fox stops it and the lane recovers
+    "closed_session_cleanup_minutes": 10,  # a closed task (resolution set): Fox stops its registered sessions after this delay; 0 = off
     "stuck_recoveries": 2,  # automatic stop and relaunch of a stuck lane (idle or blocked session), per lane; then the owner is asked
     "quiet_flag_minutes": 10,  # a "working" session whose transcript did not grow this long is flagged "довго працює" (read-only, no kill); 0 = off
     "long_lane_minutes": 90,  # a lane running this long is reported

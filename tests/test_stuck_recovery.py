@@ -24,10 +24,7 @@ def mark(sid: str, state: str, minutes: int, task: str = "DEMO-1", lane: str = "
 @pytest.fixture
 def stops(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     calls: list[list[str]] = []
-    monkeypatch.setattr(sched, "claude_exe", lambda: "claude")
-    real = sched.subprocess.run
-    monkeypatch.setattr(sched.subprocess, "run",
-                        lambda cmd, **kw: calls.append(list(cmd)) if cmd[:2] == ["claude", "stop"] else real(cmd, **kw))
+    monkeypatch.setattr(sched, "run_stop", lambda short: (calls.append(["claude", "stop", short]) or True, ""))
     return calls
 
 

@@ -242,7 +242,7 @@ def test_missing_dependency_does_not_break_tick(home: Path) -> None:
 
 def test_cleanup_stops_only_finished_sessions(home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[str]] = []
-    monkeypatch.setattr("foxos.sched.subprocess.run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr("foxos.sched.run_stop", lambda short: (calls.append(["claude", "stop", short]) or True, ""))
     add("- {title: Write docs, role: writer, goal: Explain how to run the app., done_when: [draft]}")
     sched.tick()
     sid = Store().get("DEMO-1").sessions["writer"]

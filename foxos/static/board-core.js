@@ -103,7 +103,7 @@ const Fox = (() => {
   function laneStatus(l) {
     if (l.state === 'done') return {key: 'done', label: 'готово'};
     if (l.state !== 'doing') return {key: 'todo', label: 'чекає черги'};
-    if (l.live === 'blocked') return {key: 'warn', label: 'чекає дозволу', bad: true};
+    if (l.live === 'blocked') return {key: 'warn', label: 'сесія чекає (blocked)' + (l.blocked_min ? ' ' + l.blocked_min + ' хв' : ''), bad: true};
     if (l.live === 'gone') return {key: 'stop', label: 'сесії нема', bad: true};
     return {key: 'doing', label: 'працює'};
   }

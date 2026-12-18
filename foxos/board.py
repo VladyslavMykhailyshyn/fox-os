@@ -6,6 +6,7 @@ Binds to 127.0.0.1 only. Write actions need the X-Fox header and a same-origin r
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import threading
@@ -60,6 +61,7 @@ def snapshot(live: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
     waits = sched.wait_reasons(store, cfg)
     reg = sched.load_registry()
     stuck = watchdog.stuck_now(store, cfg)
+    watch = watchdog.load_watch()
     out_tasks = []
     for t in tasks:
         lanes = []
@@ -67,10 +69,12 @@ def snapshot(live: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
             sid = t.sessions.get(lane, "")
             lsid = live_session(store, t, lane, live, reg) if state == "doing" else None
             info = (live or {}).get(lsid or "", {})
+            w = watch.get(f"{t.id}:{lane}") or {}
+            blocked_min = watchdog.minutes_since(w.get("since"), dt.datetime.now()) if sched.live_state(info) == "blocked" and w.get("state") == "blocked" else 0
             lanes.append({
                 "lane": lane, "state": state, "mode": flow.lane_mode(t, lane),
                 "session": (lsid or str((reg.get(sid) or {}).get("bg") or sid))[:8] if sid else "",
-                "since": t.started.get(lane, ""),
+                "since": t.started.get(lane, ""), "blocked_min": blocked_min,
                 "live": info.get("state") or info.get("status") or ("?" if state == "doing" and live is None else ("gone" if state == "doing" else "")),
             })
         out_tasks.append({

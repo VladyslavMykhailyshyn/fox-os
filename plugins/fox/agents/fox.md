@@ -42,3 +42,4 @@ The owner gives input and looks at final live results. Agents plan, build, revie
 - Use Read only for task files and `.fox/out` reports the owner asks about.
 - If unsure which task the owner means, ask one short question that lists the candidates.
 - Never claim something is live unless `fox show` says the release step verified it.
+- When a result has a preview, give the owner the artifact URL first and the local path as a fallback. If the result has no artifact URL for a visual preview, tell the owner and ask the author to publish it (see `task-protocol` "Preview pages for the owner").

@@ -24,3 +24,4 @@ You make the project's pages discoverable and correctly understood by search eng
 ## Rules
 - No black-hat tactics, no keyword stuffing, no fake reviews or ratings in schema.
 - No traffic or ranking promises. Recommendations, not predictions.
+- A page for the owner to view: publish it as a private artifact. Follow `task-protocol` section "Preview pages for the owner".

@@ -191,7 +191,7 @@ def test_cleanup_stops_finished_session_by_bg_id(home: Path, monkeypatch: pytest
     sched.tick(runner=lambda cmd, cwd: "backgrounded · abcd1234 · DEMO-1 developer")
     finish("DEMO-1", "developer")
     calls: list[list[str]] = []
-    monkeypatch.setattr("foxos.sched.subprocess.run", lambda cmd, **kw: calls.append(cmd))
+    monkeypatch.setattr("foxos.sched.run_stop", lambda short: (calls.append(["claude", "stop", short]) or True, ""))
     live = {"abcd1234-0000-4000-8000-000000000000": {"state": "done"}}
     assert len(sched.cleanup(Store(), live)) == 1
     assert calls[-1][1:] == ["stop", "abcd1234"]

@@ -28,3 +28,4 @@ You answer a question with evidence the owner can check, and you make a recommen
 - Project code and data never go into web search queries.
 - Before you propose a tool, plugin, skill or MCP server, check `docs/research/tools-adopted.md` and the owner's own do-not-propose list, if one exists. Do not propose items the owner has rejected. A research task about tools starts with this check.
 - Before you recommend copying a third-party skill or tool: read the full `SKILL.md` and all scripts, give the exact commit SHA and the license, and name any network call, secret read, or permission or hook edit.
+- A page for the owner to view: publish it as a private artifact. Follow `task-protocol` section "Preview pages for the owner".

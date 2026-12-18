@@ -598,8 +598,19 @@ def launch(store: Store, item: Launch, cfg: dict[str, Any], runner: Runner,
         if task.lanes.get(item.lane) != "todo" or task.status in ("check", "done"):
             return f"{task.id} {item.lane}: skipped (state changed)"
         running = find_live(task, item.lane, proj.root, live, since=task.started.get(item.lane))
-        if running:  # a session of this lane still works (relaunch after a false "lost", or a failed launch that started)
-            return f"{task.id} {item.lane}: skipped, session {running[:8]} still runs this lane"
+        if running:
+            old_sid = task.sessions.get(item.lane, "")
+            state = live_state((live or {}).get(running, {}))
+            if (old_sid and live_id(old_sid, load_registry().get(old_sid) or {}, live or {}) == running
+                    and state in STOPPABLE_STATES):
+                # the lane starts again (owner answer, note, rework, recovery) but its old session is blocked or idle:
+                # stop that one session first, or it would hold the lane for ever
+                if not stop_registered(task, old_sid, state, "the lane starts again", f"stopped the old {item.lane} session ({state}); the lane starts again."):
+                    store.save(task)
+                    return f"{task.id} {item.lane}: old session {running[:8]} ({state}) not stopped yet, retry next tick"
+            else:
+                # a session of this lane still works (relaunch after a false "lost", or a failed launch that started)
+                return f"{task.id} {item.lane}: skipped, session {running[:8]} still runs this lane"
         session = str(uuid.uuid4())
         try:
             wt, branch, extra = prepare(proj, task, item.lane, item.mode)
@@ -683,6 +694,56 @@ def _launch_failed(store: Store, item: Launch, why: str) -> str:
 
 FINISHED_STATES = {"idle", "done", "completed", "finished", "exited", "stopped", "failed", "error"}
 WORKING_STATES = {"working", "busy", "running", "starting"}
+
+STOPPABLE_STATES = FINISHED_STATES | {"blocked", "waiting"}  # never "working"
+STOP_RETRY_SECONDS = 15  # a failed `claude stop` is not tried again sooner than this
+
+
+def run_stop(short: str) -> tuple[bool, str]:
+    """`claude stop <short id>`. Injectable runner: tests replace it. With `runner: dry` nothing is run."""
+    if load_config().get("runner") == "dry":
+        with (state_dir() / "stops.jsonl").open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"at": now(), "stop": short}) + "\n")
+        return True, "dry-run"
+    try:
+        proc = subprocess.run([claude_exe(), "stop", short], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=60, env=clean_env(), check=False, creationflags=no_window_flags())
+    except (OSError, FoxError, subprocess.SubprocessError) as exc:
+        return False, str(exc)
+    rc = getattr(proc, "returncode", 0)
+    return rc == 0, str(getattr(proc, "stderr", "") or getattr(proc, "stdout", "") or "").strip()[:200]
+
+
+def stop_registered(task: Task, sid: str, state: str, why: str, note: str | None = None) -> bool:
+    """Stop one session that Fox registered for `task`, only when it does not work. True = stopped.
+
+    Refuses a session that is not in the registry, belongs to another task, or is `working`. On a failed stop
+    it adds one note to `task` (the caller saves it) and keeps `stop_failed` in the registry, so the next try
+    waits `STOP_RETRY_SECONDS`. The caller holds the global lock."""
+    reg = load_registry()
+    entry = reg.get(sid)
+    if not entry or str(entry.get("task")) != task.id or state in WORKING_STATES or state not in STOPPABLE_STATES:
+        return False
+    failed = parse_time(entry.get("stop_failed"))
+    if failed is not None and (dt.datetime.now() - failed).total_seconds() < STOP_RETRY_SECONDS:
+        return False
+    short = str(entry.get("bg") or sid[:8])
+    ok, err = run_stop(short)
+    if ok:
+        entry["stopped"] = now()
+        entry.pop("stop_failed", None)
+        register(sid, entry)
+        if note:
+            task.append("Notes", f"- {now()} fox: {note}")
+        return True
+    if not entry.get("stop_noted"):
+        entry["stop_noted"] = now()
+        task.append("Notes", f"- {now()} fox: could not stop the old {entry.get('lane')} session {short} ({state}) before {why}: "
+                             f"{err or 'claude stop failed'}. The lane keeps its state; Fox tries again on the next tick. "
+                             f"Fallback: `claude stop {short}`.")
+    entry["stop_failed"] = now()
+    register(sid, entry)
+    return False
 
 
 def active_sessions() -> dict[str, dict[str, Any]] | None:
@@ -774,8 +835,11 @@ def _recover_stuck(store: Store, cfg: dict[str, Any], t: Task, lane: str, sid: s
     w = watchdog.load_watch().get(f"{t.id}:{lane}") or {}
     if state not in watchdog.STUCK_STATES or w.get("state") != state or w.get("session") != sid:
         return None
+    if state == "blocked" and (t.status == "check" and t.check == "question" or any(q.get("state") == "open" for q in t.questions)):
+        return None  # the task waits on an owner question: the blocked session is not touched
     idle = watchdog.minutes_since(w.get("since"), dt.datetime.now())
-    if idle < int(cfg.get("stuck_after_minutes", 30)):
+    wait = int(cfg.get("blocked_grace_minutes", 15)) if state == "blocked" else int(cfg.get("stuck_after_minutes", 30))
+    if idle < wait:
         return None
     limit = int(cfg.get("stuck_recoveries", 2))
     with global_lock():
@@ -783,15 +847,9 @@ def _recover_stuck(store: Store, cfg: dict[str, Any], t: Task, lane: str, sid: s
         if task.lanes.get(lane) != "doing" or task.sessions.get(lane) != sid:
             return None
         short = str((reg.get(sid) or {}).get("bg") or lsid[:8])
-        try:  # only this session; a failure to stop must not block the recovery
-            subprocess.run([claude_exe(), "stop", short], capture_output=True, env=clean_env(), check=False,
-                           creationflags=no_window_flags())
-        except (OSError, FoxError):
-            pass
-        entry = reg.get(sid)
-        if entry is not None:
-            entry["stopped"] = now()
-            register(sid, entry)
+        if not stop_registered(task, sid, state, "the stuck-lane recovery"):
+            store.save(task)  # a failed stop keeps the lane `doing`; the next tick tries again
+            return f"{task.id} {lane}: stuck {idle} min ({state}), stop failed or too soon, retry next tick"
         done = task.recoveries.get(lane, 0)
         task.lanes[lane] = "todo"  # type: ignore[assignment]
         if done >= limit:
@@ -823,11 +881,43 @@ def cleanup(store: Store, live: dict[str, dict[str, Any]] | None) -> list[str]:
         lane = str(info.get("lane"))
         still_running = task is not None and task.lanes.get(lane) == "doing" and task.sessions.get(lane) == sid
         if not still_running and live_state(live[lsid]) in FINISHED_STATES:
-            subprocess.run([claude_exe(), "stop", lsid[:8]], capture_output=True, env=clean_env(), check=False,
-                           creationflags=no_window_flags())
+            if not run_stop(str(info.get("bg") or lsid[:8]))[0]:
+                continue  # retried on the next tick
             info["stopped"] = now()
             register(sid, info)
             msgs.append(f"stopped finished session {lsid[:8]} ({info.get('task')} {lane})")
+    return msgs
+
+
+def cleanup_closed(store: Store, cfg: dict[str, Any], live: dict[str, dict[str, Any]] | None) -> list[str]:
+    """A closed task (resolution set: shipped, accepted, cancelled, auto-closed) keeps no sessions: stop its
+    registered sessions that do not work (blocked or idle), `closed_session_cleanup_minutes` after the last task
+    update, and write one note. Only sessions in the registry whose `task` is this task; never a working one."""
+    delay = int(cfg.get("closed_session_cleanup_minutes", 10))
+    if not live or delay <= 0:
+        return []
+    msgs: list[str] = []
+    reg = load_registry()
+    tasks = {t.id: t for t in store.tasks()}
+    for sid, info in reg.items():
+        lsid = live_id(sid, info, live)
+        t = tasks.get(str(info.get("task")))
+        if not lsid or info.get("stopped") or t is None or not t.resolution:
+            continue
+        if watchdog.minutes_since(t.updated, dt.datetime.now()) < delay:
+            continue
+        state = live_state(live[lsid])
+        if state not in STOPPABLE_STATES:
+            continue
+        with global_lock():
+            task = store.get(t.id)
+            if not task.resolution:
+                continue
+            before = task.section("Notes")
+            if stop_registered(task, sid, state, "closing", f"task is closed ({task.resolution}): stopped its leftover {info.get('lane')} session ({state})."):
+                msgs.append(f"{task.id}: closed, stopped {state} session {lsid[:8]} ({info.get('lane')})")
+            if task.section("Notes") != before:  # a plain retry must not bump `updated`: the delay counts from the close
+                store.save(task)
     return msgs
 
 
@@ -859,6 +949,7 @@ def tick(store: Store | None = None, runner: Runner | None = None, live: Any = "
         current = live
     msgs += reap(store, cfg, current)
     msgs += cleanup(store, current)
+    msgs += cleanup_closed(store, cfg, current)
     if current is not None:
         reg = load_registry()
         watchdog.observe(store, current, lambda t, lane: lane_live_state(store, t, lane, current, reg))

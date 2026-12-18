@@ -214,7 +214,7 @@ Liveness, cleanup, `fox stop` and the guard hook resolve a session through these
 - Stop hook: a worker that stops before `done | rework | ask` is told to finish (once).
 
 **Reliability.**
-- A lane whose session disappeared or finished without `fox done` (after 10 min) is relaunched. After 3 attempts the task goes to `check: question`. A session counts as alive when its id or `bg` id is listed and not finished (`blocked` included), or when a session with the lane's name in the project root is `working` and started after the lane's last launch.
+- A lane whose session disappeared or finished without `fox done` (after 10 min) is relaunched. After 3 attempts the task goes to `check: question`. A session counts as alive when its id or `bg` id is listed and not finished (`blocked` included, but only for `blocked_grace_minutes`, see Blocked sessions), or when a session with the lane's name in the project root is `working` and started after the lane's last launch.
 - No duplicates: fox does not launch a lane while a live session of the same task and lane works (for example after a false "lost", or a launch that reported an error but started).
 - `fox done` and `rework` start a tick at once, so the next step does not wait for the loop.
 - `fox done` on an author lane runs the test-tamper check: edited or deleted existing tests and new skip markers go into the Result for the reviewer.
@@ -286,6 +286,8 @@ Definitions: `plugins/fox/agents/*.md`. Shared rules: `plugins/fox/skills/task-p
 | thinker | fable | `.fox/out`; own worktree when the task names a repo | no |
 | reviewer | opus | nothing | no |
 | release | sonnet | worktree (rebase, changelog) | yes: target branch, by policy |
+
+Previews for the owner (decided 2026-12-18): an agent publishes options pages, mock-ups, diagrams and HTML reports as private Claude artifacts (`claude-artifacts` MCP), so the owner opens them on a phone. Full rules: `task-protocol` section "Preview pages for the owner"; roles carry one-line pointers. The artifact URL goes first in the result, the local file is the fallback. Never public, no third-party hosting, no deploy.
 
 Never, for every role: force-push, destructive data operations, spending money, the project's `owner_only` actions, secrets, other projects, `/path/to/fox-os`.
 
@@ -367,3 +369,5 @@ Agents run as the owner, so worktrees prevent collisions, not access. Hard limit
 - https://code.claude.com/docs/en/channels
 
 **Stuck-lane recovery (decided 2026-12-12).** An idle or blocked own session still counts as alive, but not forever. `reap` (`sched._recover_stuck`) checks the `watch.json` record: when the session shows `idle`, `blocked` or `waiting` for `stuck_after_minutes` (30) and the lane is still `doing`, Fox runs `claude stop <bg id>` for that one session, marks it `stopped` in the registry, and sets the lane to `todo`. The next tick relaunches it (a `stopped` session is not live for `find_live`, so there is no double launch; a working session is never touched). The new session reads the saved results. Cap: `stuck_recoveries` (2) per lane, counted in `recoveries:` of the task. After that the lane goes to the owner (check=question, note with the session id for `claude logs`). An owner answer resets the count.
+
+**Blocked sessions (decided 2026-12-18).** A `blocked` or idle session of a lane used to count as alive for ever, so an answered question or `fox run --restart` did not relaunch the lane (`find_live`, `launch`). Now: (A) when `launch` starts a lane and the old session of that lane is registered and `blocked`, idle or finished, Fox runs `claude stop <short id>` first (`sched.stop_registered`), then launches. If the stop fails, the task gets one note, the lane stays `todo` (the answer stays in the task), and Fox retries on the next tick, not sooner than 15 s. (B) A `blocked` session of a `doing` lane is stale after `blocked_grace_minutes` (15) when no owner question is open: stop, then the normal stuck-lane recovery. A task that waits on an owner question is not touched. (C) A task with a `resolution` (shipped, accepted, cancelled, auto-closed) loses its remaining registered sessions that do not work, `closed_session_cleanup_minutes` (10) after the close; one note (`sched.cleanup_closed`). Safety: only sessions in `state/sessions.json` whose `task` matches; never a `working` session; never an interactive or foreign session. `claude stop` runs through the injectable `sched.run_stop` (a dry run only logs to `state/stops.jsonl`). Board: a blocked lane shows "сесія чекає (blocked) N хв"; the existing "стоїть без руху" flag (`idle` finding) fires for a blocked session after `quiet_flag_minutes`.
